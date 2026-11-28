@@ -1,7 +1,7 @@
 {
-  "versionCode": 9,
-  "versionName": "2.1.4",
+  "versionCode": 10,
+  "versionName": "2.1.5",
   "apkUrl": "https://raw.githubusercontent.com/lorenzdomi91-a11y/app-domi-updates/apk/VENATOR.apk",
-  "releaseNotes": "• Foto dei prodotti più precise: presa dalla pagina Amazon quando serve\n• Loghi e mascotte dei canali non compaiono più come foto\n• Prezzi e sconti corretti nei post con più prodotti\n• Nuova categoria Alimentari & Animali",
+  "releaseNotes": "• Nuovi canali: ScontiFans, Hardware&Offerte (SaddyTech) e Bombe&Offerte\n• Riconosciuti i link amzlink.to: foto Amazon e niente doppioni tra canali\n• Titoli più precisi nei post con intestazione o con elenco di prodotti\n• Non compaiono più come offerte i link a pagine evento (es. Black Friday)",
   "forceUpdate": false
 }
