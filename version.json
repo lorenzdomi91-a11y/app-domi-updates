@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "2.1.6",
+  "versionCode": 12,
+  "versionName": "2.1.7",
   "apkUrl": "https://raw.githubusercontent.com/lorenzdomi91-a11y/app-domi-updates/apk/VENATOR.apk",
-  "releaseNotes": "• Nuovi canali: Prodigeek Offerte, Prezzone, JustTrackIt (usato Amazon), ScontiFans, Hardware&Offerte e Bombe&Offerte\n• Link amzlink.to riconosciuti: foto Amazon e niente doppioni tra canali\n• Titoli più precisi e niente sconti finti (es. \"88% poliestere\")\n• Non compaiono più come offerte i link a pagine evento (es. Black Friday)",
+  "releaseNotes": "• Offerte più puntuali: se il server resta indietro di oltre 20 minuti, il telefono legge i canali da solo\n• Nuovi canali: Prodigeek Offerte, Prezzone, JustTrackIt, ScontiFans, Hardware&Offerte e Bombe&Offerte\n• Titoli più precisi e niente sconti finti",
   "forceUpdate": false
 }
