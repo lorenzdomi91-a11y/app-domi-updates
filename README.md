@@ -18,6 +18,14 @@ File pubblici letti dalle app **VENATOR** e **Duello**.
 
 - `realAds`: `false` = annunci di prova; `true` = annunci veri (solo con account AdMob approvato).
 - `affiliateTag`: il tuo tag Amazon Associates (es. `nome-21`), vuoto = nessun tag.
-- `feedMaxAgeHours`: oltre questa età il feed è considerato vecchio e l'app legge Telegram da sola.
+- `feedMaxAgeMinutes`: oltre questi minuti il feed è considerato vecchio e l'app legge Telegram da sola (dalla 2.1.7).
+- `feedMaxAgeHours`: stessa cosa in ore, per le versioni fino alla 2.1.6 (minimo 1).
+
+## Aggiornamento del feed
+
+Lo scraper parte ogni 5 minuti grazie a cron-job.org, che chiama l'API di GitHub
+(`POST /repos/lorenzdomi91-a11y/app-domi-updates/actions/workflows/scraper.yml/dispatches`)
+con un token "fine-grained" limitato a questo repository (permesso Actions: Read and write).
+La programmazione interna di GitHub (`schedule`) resta come riserva.
 - `moderatorPinSha256` / `promoCodesSha256`: impronte SHA-256 di `venator:` + PIN (o codice promo in minuscolo).
   Per calcolarle: `printf 'venator:NUOVOPIN' | sha256sum`.

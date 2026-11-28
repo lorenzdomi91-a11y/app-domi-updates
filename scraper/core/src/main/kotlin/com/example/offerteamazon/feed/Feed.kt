@@ -137,8 +137,11 @@ class RemoteConfigDto {
     /** Tag affiliato Amazon (es. "venator-21"). Vuoto = link senza tag. */
     var affiliateTag: String? = null
 
-    /** Ore oltre le quali il feed centrale è considerato vecchio e l'app legge Telegram da sola. */
+    /** Ore oltre le quali il feed centrale è considerato vecchio (app fino alla 2.1.6). */
     var feedMaxAgeHours: Int? = null
+
+    /** Minuti oltre i quali il feed è considerato vecchio e l'app legge Telegram da sola (dalla 2.1.7). */
+    var feedMaxAgeMinutes: Int? = null
 }
 
 object RemoteConfigCodec {
