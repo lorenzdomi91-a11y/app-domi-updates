@@ -185,4 +185,28 @@ class TelegramParsingTest {
         assertEquals("1.279,00 €", o.discountedPrice)
         assertEquals(Categories.PC, o.category)
     }
+    // --- Prodigeek / Prezzone / JustTrackIt: "Prezzo: 149.89€" ---
+
+    @Test
+    fun prezzoneMultiBuyPercentIsNotADiscount() {
+        val o = parse("""<b>Mellin 3, Latte di Crescita Liquido - 6x1L (6L) | Dal 1° Anno Compiuto al 2° Anno, Pronto all&#39;uso FORMATO CONVENIENZA</b><br/><br/>👉 <a href="https://www.amazon.it/dp/B0PREZ0001">link</a><br/><br/>💰 <b>Prezzo: 8.28€ + Spedizione Gratuita Prime</b><br/>✅ <b>Risparmia il 5% acquistando 4 articoli</b><br/><b>🇮🇹 Venduto e spedito da Amazon</b>""")
+        assertEquals("Mellin 3, Latte di Crescita Liquido - 6x1L (6L)", o.title)
+        assertEquals("8,28 €", o.discountedPrice)
+        assertNull(o.discountPercentage)
+    }
+
+    @Test
+    fun materialPercentInProductLineIsNotADiscount() {
+        val o = parse("""<b>Under Armour BRACanish - Reggiseno Sportivo da Donna | elastico, 88% poliestere, 12% elastan</b><br/><br/>👉 <a href="https://www.amazon.it/dp/B0PREZ0002">link</a><br/><br/>💰 <b>Prezzo: 17.5€ + Spedizione Gratuita Prime</b>""")
+        assertEquals("17,50 €", o.discountedPrice)
+        assertNull(o.discountPercentage)
+    }
+
+    @Test
+    fun justTrackItFlashBuyLinkIsNotTheTitle() {
+        val o = parse("""<b>PlayStation 5 Standard Console + God of War Ragnarök</b><br/><br/>♻️ <b>Usato</b><br/>👉 <a href="https://www.amazon.it/dp/B0JUST0001">link</a><br/><br/><a href="https://web.justtrack.it/jbi.php?d=x">⚡️Acquisto lampo</a><br/><br/>💰 <b>Prezzo: 682.41€ + Spedizione Gratuita Prime</b><br/><b>🇮🇹 Venduto e spedito da Amazon Seconda Mano</b>""")
+        assertEquals("PlayStation 5 Standard Console + God of War Ragnarök", o.title)
+        assertEquals("682,41 €", o.discountedPrice)
+        assertEquals(Categories.USED, o.category)
+    }
 }

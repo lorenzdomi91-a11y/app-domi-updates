@@ -132,9 +132,8 @@ class TelegramDataSource {
             if (resolvedAsin != null) {
                 asin = resolvedAsin
                 amazonUrl = resolved
-            } else if (AMAZON_NON_PRODUCT_PAGE.containsMatchIn(resolved).also {
-                    Log.i("VENATOR", "Link corto senza prodotto: $linkUrl -> ${resolved.take(160)}")
-                }) {
+            } else if (AMAZON_NON_PRODUCT_PAGE.containsMatchIn(resolved)) {
+                Log.i("VENATOR", "Link corto senza prodotto: $linkUrl -> ${resolved.take(160)}")
                 // link a una pagina evento/categoria/Prime (es. "🛒 EVENTO AMAZON"): non è un prodotto
                 return null
             }
@@ -148,12 +147,19 @@ class TelegramDataSource {
         // Solo la foto del post; la foto Amazon dall'ASIN la sceglie l'app (ProductImages).
         val imageUrl = extractImageUrl(message)
 
-        val title = firstItem?.let { roundupTitle(textWithLineBreaks(it)) }
-            ?: extractProductTitle(textElement, fullText)
+        val title = (firstItem?.let { roundupTitle(textWithLineBreaks(it)) }
+            ?: extractProductTitle(textElement, fullText))
+            // titoli Amazon lunghissimi: "Nome prodotto | caratteristiche…" -> solo il nome
+            .let { t -> if (t.length > 70 && t.substringBefore(" | ").length >= 15) t.substringBefore(" | ").trim() else t }
 
         // Senza prezzo pieno la percentuale viene dal testo: se è nel nome ("Tastiera 60%") non è uno sconto.
+        // Né "Risparmia il 5% acquistando 4 articoli", né "88% poliestere" nella riga del prodotto.
         val priceData = rawPrice.copy(percentage = rawPrice.percentage?.takeIf { p ->
-            rawPrice.original != null || !Regex("""(?<![\d.,])$p\s*%""").containsMatchIn(title)
+            if (rawPrice.original != null) return@takeIf true
+            val pct = Regex("""(?<![\d.,])$p\s*%""")
+            val productLine = fullText.lines().firstOrNull { it.contains(title.take(25)) }.orEmpty()
+            !pct.containsMatchIn(title) && !pct.containsMatchIn(productLine) &&
+                !Regex("""(?<![\d.,])$p\s*%\s*(?:acquistando|su \d+|per \d+|con \d+|cashback)""", RegexOption.IGNORE_CASE).containsMatchIn(fullText)
         })
 
         val category = extractAdvancedCategory(title, fullText)
@@ -609,7 +615,7 @@ class TelegramDataSource {
             "prezzi al ribasso", "prezzo al ribasso", "scontiamolo", "meritasconti",
             "offertepuntotech", "offertepuntocasa", "offertepuntomoda", "gosumania",
             "prezzialribasso", "offerteogniora", "offertedale",
-            "codice", "codici", "lampo", "prime", "esclusiva", "link", "prodotto", "acquista", "qui",
+            "codice", "codici", "lampo", "prime", "esclusiva", "link", "prodotto", "acquista", "acquisto", "qui",
             "migliori", "oggi", "offerte", "tech", "casa", "moda",
             // nomi di negozi: "🛍 Amazon" indica dove comprare, non il prodotto
             "amazon", "amazon it", "it", "warehouse", "ebay", "mediaworld", "unieuro"

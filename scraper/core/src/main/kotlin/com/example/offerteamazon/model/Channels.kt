@@ -6,7 +6,8 @@ object DefaultChannels {
         "scontiamolo", "meritasconti", "offertepuntotech", "offertepuntocasa",
         "offertepuntomoda", "prezzialribasso", "offerteogniora", "offertedale",
         "GM_ErroriDiPrezzo_SuperAffari", "GosuMania_Tech", "GosuMania_Casa", "GosuMania_Moda",
-        "scontifans", "vereoffertetech", "bombeofferte"
+        "scontifans", "vereoffertetech", "bombeofferte",
+        "prodigeekOfferte", "prezzone", "JustTrackIt"
     )
 
     val blacklist = listOf(
