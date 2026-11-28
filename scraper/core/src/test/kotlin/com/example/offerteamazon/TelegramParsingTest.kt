@@ -128,8 +128,12 @@ class TelegramParsingTest {
 
     @Test
     fun sameShortLinkIsOneOffer() {
-        val a = parse("""Prodotto misterioso<br>a 19,99€<br><a href="https://amzn.to/46fPopi">link</a>""")
+        // link corto non risolto (senza rete): conta il link stesso
+        val a = parse("""Prodotto misterioso<br>a 19,99€<br><a href="https://www.amazon.it/dp/B0C9999999">link</a>""")
+            .copy(id = "post_1", amazonUrl = "https://amzn.to/46fPopi")
         val b = a.copy(id = "altro_post", timestamp = a.timestamp + 1)
+        val c = a.copy(id = "terzo_post", amazonUrl = "https://amzlink.to/az0hws6GGsyXh")
+        assertEquals(2, OfferDedup.deduplicate(listOf(a, b, c)).size)
         assertEquals(1, OfferDedup.deduplicate(listOf(a, b)).size)
     }
 
@@ -146,5 +150,39 @@ class TelegramParsingTest {
         // Nessuna foto nel post: resta la foto Amazon dall'ASIN
         assertEquals(listOf("https://m.media-amazon.com/images/P/B0B1111111.01._SCLZZZZZZZ_SX500_.jpg"),
             com.example.offerteamazon.model.ProductImages.candidates(o))
+    }
+    // --- Rete VereOfferte (ScontiFans, Bombe&Offerte, Hardware&Offerte): link amzlink.to ---
+
+    @Test
+    fun scontiFansPostWithAmzlink() {
+        val o = parse("""<b>‼️ Minimo Storico</b>&nbsp;<br/><br/> <b>Neutro Roberts, Bagnoschiuma Nutriente 600 ml</b><br/><br/>✅ <a href="https://www.amazon.it/dp/B0VERE0001">https://amzlink.to/az0hws6GGsyXh</a><br/>💰<b> 9,01€</b> invece di 16,48€ (-45%)<br/><br/>🚚 <b>Venduto e spedito da <i>Amazon</i></b><br/><br/>▶️ <a href="https://t.me/ScontiFans">@ScontiFans</a>""")
+        assertEquals("Neutro Roberts, Bagnoschiuma Nutriente 600 ml", o.title)
+        assertEquals("9,01 €", o.discountedPrice)
+        assertEquals("16,48 €", o.originalPrice)
+        assertEquals(45, o.discountPercentage)
+        assertEquals(Categories.BEAUTY, o.category)
+    }
+
+    @Test
+    fun bombeOfferteHeadlineIsNotTheTitle() {
+        val o = parse("""💣 <b>Bombetta ddr4</b> 💣<br/><br/>⚡️<b>Corsair Vengeance LPX 16GB (2 X 8GB), DDR4 3200MHz, CL16</b><br/><br/>✅👉 <a href="https://www.amazon.it/dp/B0VERE0002">https://amzlink.to/az0AyyxkgSPYe</a><br/><br/>💰 <b>68,58€</b><br/>🚚 Venduto e spedito da <i>Amazon</i>""")
+        assertEquals("Corsair Vengeance LPX 16GB (2 X 8GB), DDR4 3200MHz, CL16", o.title)
+        assertEquals("68,58 €", o.discountedPrice)
+        assertEquals(Categories.PC, o.category)
+    }
+
+    @Test
+    fun percentInProductNameIsNotADiscount() {
+        val o = parse("""📌 <b>Redragon K617 Fizz 60% Wired RGB Layout ITALIANO</b><br/><br/>✅ <a href="https://www.amazon.it/dp/B0VERE0003">https://amzlink.to/az0zhVH4OVApc</a><br/><br/>💰 <b>36,99€</b>""")
+        assertEquals("36,99 €", o.discountedPrice)
+        assertNull(o.discountPercentage)
+    }
+
+    @Test
+    fun bulletRoundupUsesFirstProduct() {
+        val o = parse("""<b>💣 BOMBE AMAZON BLACK FRIDAY<br/></b><br/>➤ <a href="https://www.amazon.it/dp/B0VERE0004">Portatile HP OMEN 16" – Ryzen 8940HX, 144Hz, RTX 5070, 16GB/512GB</a><br/>💰 <b>1279€</b><br/><br/>🖥️ <b>MONITOR</b><br/>➤ <a href="https://www.amazon.it/dp/B0VERE0005"><b>AOC Q27G4ZDRAD 27" QHD 240Hz QD-OLED</b></a><br/>💣 <b>319€</b><br/><br/>➤ <a href="https://www.amazon.it/dp/B0VERE0006"><b>AOC Q27G42XE 27" QHD Fast IPS 180Hz</b></a><br/>💣 <b>119€</b>""")
+        assertEquals("Portatile HP OMEN 16\" – Ryzen 8940HX, 144Hz, RTX 5070, 16GB/512GB", o.title)
+        assertEquals("1.279,00 €", o.discountedPrice)
+        assertEquals(Categories.PC, o.category)
     }
 }

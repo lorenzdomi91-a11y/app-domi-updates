@@ -5,7 +5,8 @@ object DefaultChannels {
     val initial = listOf(
         "scontiamolo", "meritasconti", "offertepuntotech", "offertepuntocasa",
         "offertepuntomoda", "prezzialribasso", "offerteogniora", "offertedale",
-        "GM_ErroriDiPrezzo_SuperAffari", "GosuMania_Tech", "GosuMania_Casa", "GosuMania_Moda"
+        "GM_ErroriDiPrezzo_SuperAffari", "GosuMania_Tech", "GosuMania_Casa", "GosuMania_Moda",
+        "scontifans", "vereoffertetech", "bombeofferte"
     )
 
     val blacklist = listOf(
@@ -45,7 +46,7 @@ object OfferDedup {
         if (asin != null) return "ASIN_$asin"
         // Link corto non risolto (amzn.to/...): lo stesso link in due post è lo stesso prodotto.
         val url = offer.amazonUrl.lowercase()
-        if (url.contains("amzn.to/") || url.contains("amzn.eu/")) return "URL_" + url.substringBefore('?').trimEnd('/')
+        if (listOf("amzn.to/", "amzn.eu/", "amzn.asia/", "amzlink.to/").any { url.contains(it) }) return "URL_" + url.substringBefore('?').trimEnd('/')
         return "ID_${offer.id}"
     }
 

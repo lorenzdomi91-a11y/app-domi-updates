@@ -21,7 +21,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 class TelegramDataSource {
 
-    // Short link (amzn.to / amzn.eu) -> URL Amazon completo, per non risolverlo a ogni refresh.
+    // Short link (amzn.to / amzn.eu / amzlink.to) -> URL Amazon completo, per non risolverlo a ogni refresh.
     private val urlCache = ConcurrentHashMap<String, String>()
     private val wordRegexCache = ConcurrentHashMap<String, Regex>()
 
@@ -112,14 +112,15 @@ class TelegramDataSource {
         var finalUrl: String? = null
         for (link in links) {
             val low = link.lowercase()
-            if ((low.contains("amazon.it") || low.contains("amzn.to") || low.contains("amzn.eu") || low.contains("amzn.asia")) && 
+            if ((low.contains("amazon.it") || isShortAmazonLink(low)) && 
                 !low.contains("play.google.com") && !low.contains("apple.com")) {
                 finalUrl = link
                 break
             }
         }
         
-        val linkUrl: String = finalUrl ?: return null
+        // alcuni canali hanno "&amp;" doppio nell'HTML: il link deve avere "&" normali
+        val linkUrl: String = finalUrl?.replace("&amp;", "&") ?: return null
         var amazonUrl: String = linkUrl
 
         var asin = extractAsin(linkUrl)
@@ -131,19 +132,29 @@ class TelegramDataSource {
             if (resolvedAsin != null) {
                 asin = resolvedAsin
                 amazonUrl = resolved
+            } else if (AMAZON_NON_PRODUCT_PAGE.containsMatchIn(resolved).also {
+                    Log.i("VENATOR", "Link corto senza prodotto: $linkUrl -> ${resolved.take(160)}")
+                }) {
+                // link a una pagina evento/categoria/Prime (es. "🛒 EVENTO AMAZON"): non è un prodotto
+                return null
             }
         }
         val postId = message.attr("data-post").takeIf { it.isNotEmpty() }
             ?: message.select("a.tgme_widget_message_date").attr("href").takeIf { it.isNotEmpty() }
         val offerId = asin ?: postId ?: "${channelName}_${fullText.hashCode()}"
 
-        val priceData = extractSemanticPrice(firstItem ?: textElement)
+        val rawPrice = extractSemanticPrice(firstItem ?: textElement)
         
         // Solo la foto del post; la foto Amazon dall'ASIN la sceglie l'app (ProductImages).
         val imageUrl = extractImageUrl(message)
 
         val title = firstItem?.let { roundupTitle(textWithLineBreaks(it)) }
             ?: extractProductTitle(textElement, fullText)
+
+        // Senza prezzo pieno la percentuale viene dal testo: se è nel nome ("Tastiera 60%") non è uno sconto.
+        val priceData = rawPrice.copy(percentage = rawPrice.percentage?.takeIf { p ->
+            rawPrice.original != null || !Regex("""(?<![\d.,])$p\s*%""").containsMatchIn(title)
+        })
 
         val category = extractAdvancedCategory(title, fullText)
         val score = calculateDealScore(priceData.percentage, category, fullText)
@@ -264,8 +275,10 @@ class TelegramDataSource {
                 t.hasWord("band") -> Categories.SMARTWATCH
 
             // 5. TV & Home Cinema
-            t.hasAny("smart tv", "oled", "qled", "proiettore", "fire tv", "chromecast", "televisore") ||
-                t.hasWord("tv") -> Categories.TV
+            // un monitor OLED è un monitor, non una TV
+            !(t.hasWord("monitor") && !t.hasAny("smart tv", "televisore")) &&
+                (t.hasAny("smart tv", "oled", "qled", "proiettore", "fire tv", "chromecast", "televisore") ||
+                t.hasWord("tv")) -> Categories.TV
 
             // 6. Smartphone & Tablet
             t.hasAny("smartphone", "iphone", "galaxy s", "galaxy a", "galaxy z", "xiaomi redmi", "redmi note",
@@ -278,8 +291,9 @@ class TelegramDataSource {
                 "scheda video", "intel core", "ryzen", "tastiera mecc", "mouse pc", "ssd", "hard disk",
                 "stampante", "cartucce", "toner", "webcam", "microfono", "router", "case pc", "case atx",
                 "case microatx", "case mesh", "mouse gaming", "mouse wireless", "tastiera", "hub usb", "docking",
-                "alimentatore pc", "processore", "nasync", "multipack", "modem", "mini pc", "pc fisso", "memoria ram", "chiavetta usb") ||
-                t.hasAnyWord("rtx", "gtx", "monitor", "mouse", "nas") -> Categories.PC
+                "alimentatore", "alimentazione atx", "ventole",
+                "dissipatore", "thermalright", "case pc gaming", "processore", "nasync", "multipack", "modem", "mini pc", "pc fisso", "memoria ram", "chiavetta usb") ||
+                t.hasAnyWord("rtx", "gtx", "monitor", "mouse", "nas", "ddr4", "ddr5", "nvme", "atx") -> Categories.PC
 
             // 8. Gaming & Console
             t.hasAny("playstation", "ps5", "ps4", "xbox", "nintendo", "funko", "giochi da tavolo", "joystick",
@@ -306,7 +320,8 @@ class TelegramDataSource {
                 "scopa elettrica", "forno", "microonde", "lavatrice", "lavastoviglie", "ammorbidente",
                 "sottovuoto", "girafrittata", "tegame", "bicchieri", "piatti", "asciugamani", "lenzuola",
                 "levapelucchi", "sedile wc", "bowl", "contenitor", "carrello", "telecamera", "telecamere",
-                "videocamera sorveglianza", "videocitofono", "ciotola", "stendibiancheria", "ferro da stiro") ||
+                "videocamera sorveglianza", "videocitofono", "ciotola", "stendibiancheria", "ferro da stiro",
+                "bistecchiera", "casseruola", "albero di natale", "piastra per panini") ||
                 t.hasWord("finish") -> Categories.HOME
 
             // 10. Beauty & Salute
@@ -362,7 +377,7 @@ class TelegramDataSource {
 
     private fun isShortAmazonLink(url: String): Boolean {
         val low = url.lowercase()
-        return low.contains("amzn.to/") || low.contains("amzn.eu/") || low.contains("amzn.asia/")
+        return SHORT_AMAZON_HOSTS.any { low.contains(it) }
     }
 
     /** Segue i redirect di un short link fino all'URL Amazon con l'ASIN (max 4 salti). */
@@ -376,7 +391,8 @@ class TelegramDataSource {
                 conn.connectTimeout = 5000
                 conn.readTimeout = 5000
                 conn.requestMethod = "HEAD"
-                conn.setRequestProperty("User-Agent", userAgents.first())
+                // browser da computer: con quello da telefono amzlink.to risponde "intent://" (apri l'app Amazon)
+                conn.setRequestProperty("User-Agent", userAgents[1])
                 val location = try {
                     conn.connect()
                     conn.getHeaderField("Location")
@@ -384,13 +400,28 @@ class TelegramDataSource {
                     conn.disconnect()
                 }
                 if (location.isNullOrEmpty()) return currentUrl
-                currentUrl = URL(URL(currentUrl), location).toString()
+                currentUrl = intentToHttps(location) ?: URL(URL(currentUrl), location).toString()
                 if (extractAsin(currentUrl) != null) return currentUrl
             }
         } catch (e: Exception) {
             Log.w("VENATOR", "Short link not resolved ($url): ${e.message}")
         }
         return currentUrl
+    }
+
+    /** "intent://www.amazon.it/dp/B0…#Intent;scheme=https;…;end" -> "https://www.amazon.it/dp/B0…" */
+    private fun intentToHttps(location: String): String? {
+        if (!location.startsWith("intent:", ignoreCase = true)) return null
+        val body = location.substringAfter("intent:").removePrefix("//").substringBefore("#Intent")
+        val scheme = Regex("""[#;]scheme=([a-z]+)""").find(location)?.groupValues?.get(1) ?: "https"
+        // fallback esplicito dell'intent (S.browser_fallback_url=https%3A%2F%2F…)
+        val fallback = Regex("""S\.browser_fallback_url=([^;]+)""").find(location)?.groupValues?.get(1)
+            ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+        return when {
+            extractAsin(body) != null -> "$scheme://$body"
+            fallback != null -> fallback
+            else -> "$scheme://$body"
+        }
     }
 
     private fun extractSemanticPrice(element: Element): PriceResult {
@@ -542,10 +573,16 @@ class TelegramDataSource {
 
     /** Primo prodotto di un post riassunto, oppure null se il post parla di un solo prodotto. */
     private fun firstRoundupItem(textElement: Element, fullText: String): Element? {
-        if (!ROUNDUP_FIRST_ITEM.containsMatchIn(fullText) || !ROUNDUP_SECOND_ITEM.containsMatchIn(fullText)) return null
         if (PriceParser.findPrices(fullText).size < 3) return null
         val html = textElement.html()
-        val cut = ROUNDUP_SECOND_ITEM_HTML.find(html)?.range?.first ?: return null
+        val cut = when {
+            ROUNDUP_FIRST_ITEM.containsMatchIn(fullText) && ROUNDUP_SECOND_ITEM.containsMatchIn(fullText) ->
+                ROUNDUP_SECOND_ITEM_HTML.find(html)?.range?.first
+            // elenco puntato "➤ prodotto / 💰 prezzo" (Bombe&Offerte): si taglia al secondo "➤"
+            ROUNDUP_BULLET_LINE.findAll(fullText).count() >= 2 ->
+                ROUNDUP_BULLET_HTML.findAll(html).drop(1).firstOrNull()?.range?.first
+            else -> null
+        } ?: return null
         return Jsoup.parseBodyFragment(html.substring(0, cut)).body()
     }
 
@@ -662,6 +699,9 @@ class TelegramDataSource {
     private data class PriceResult(val discounted: String, val original: String? = null, val percentage: Int? = null)
 
     private companion object {
+        /** Link corti che portano ad Amazon (amzlink.to: rete VereOfferte). */
+        val SHORT_AMAZON_HOSTS = listOf("amzn.to/", "amzn.eu/", "amzn.asia/", "amzlink.to/")
+
         // Le parole chiave devono stare subito prima del prezzo (al massimo pochi caratteri in mezzo).
         // Parola intera senza \b: \b non tratta bene le lettere accentate ("anziché").
         private const val WB = """(?<![\p{L}\d])"""
@@ -682,10 +722,14 @@ class TelegramDataSource {
         // Post riassunto: "1) prodotto" ... "2) prodotto" (anche 1. / 1️⃣)
         val ROUNDUP_FIRST_ITEM = Regex("""(?m)^\s*(?:1[).]|1️⃣)\s*\S""")
         val ROUNDUP_SECOND_ITEM = Regex("""(?m)^\s*(?:2[).]|2️⃣)\s*\S""")
-        val ROUNDUP_FIRST_ITEM_LINE = Regex("""^(?:1[).]|1️⃣)\s*(.+)$""")
+        val ROUNDUP_FIRST_ITEM_LINE = Regex("""^(?:1[).]|1️⃣|➤)\s*(.+)$""")
+        // pagina Amazon raggiunta dal link corto ma senza ASIN: evento, categoria, Black Friday, Prime…
+        val AMAZON_NON_PRODUCT_PAGE = Regex("""^https?://(?:www\.|m\.)?amazon\.[a-z.]+/""", RegexOption.IGNORE_CASE)
+        val ROUNDUP_BULLET_LINE = Regex("""(?m)^\s*➤\s*\S""")
+        val ROUNDUP_BULLET_HTML = Regex("""<br\s*/?>\s*(?:<[^>]+>\s*)*➤""")
         val ROUNDUP_SECOND_ITEM_HTML = Regex("""<br\s*/?>\s*(?:<[^>]+>\s*)*(?:2[).]|2️⃣)""")
 
-        val PRODUCT_LINE_MARKERS = listOf("🛍", "🛒", "📦")
+        val PRODUCT_LINE_MARKERS = listOf("🛍", "🛒", "📦", "⚡")
 
         val COUPON_STOP_WORDS = setOf("SCONTO", "COUPON", "CODICE", "PROMO", "AMAZON", "APPLICA", "OFFERTA")
     }
