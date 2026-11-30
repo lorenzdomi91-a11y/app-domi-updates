@@ -38,6 +38,8 @@ jobs:
         run: |
           mkdir -p out
           git fetch --depth 1 origin data 2>/dev/null && git show origin/data:offerte.json > out/offerte.json || echo "Nessun feed precedente"
+          # copia per capire, a fine giro, quali offerte sono nuove (notifiche push)
+          cp out/offerte.json feed-precedente.json 2>/dev/null || true
 
       - name: Leggi i canali
         run: scraper/scraper/build/install/scraper/bin/scraper out/offerte.json channels.txt
@@ -52,3 +54,13 @@ jobs:
           git add offerte.json
           git commit -qm "Offerte $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
+
+      # Una notifica push per ogni offerta nuova: arriva ai telefoni anche con l'app chiusa.
+      - name: Notifiche push
+        continue-on-error: true
+        env:
+          FCM_SERVICE_ACCOUNT: ${{ secrets.FCM_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FCM_SERVICE_ACCOUNT" ]; then echo "Push non configurate (manca il secret FCM_SERVICE_ACCOUNT)"; exit 0; fi
+          pip install --quiet --disable-pip-version-check google-auth requests
+          python3 tools/push_offerte.py feed-precedente.json out/offerte.json
