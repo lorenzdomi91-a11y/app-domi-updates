@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "2.1.7",
+  "versionCode": 13,
+  "versionName": "2.1.8",
   "apkUrl": "https://raw.githubusercontent.com/lorenzdomi91-a11y/app-domi-updates/apk/VENATOR.apk",
-  "releaseNotes": "• Offerte più puntuali: se il server resta indietro di oltre 20 minuti, il telefono legge i canali da solo\n• Nuovi canali: Prodigeek Offerte, Prezzone, JustTrackIt, ScontiFans, Hardware&Offerte e Bombe&Offerte\n• Titoli più precisi e niente sconti finti",
+  "releaseNotes": "• Notifiche push: le offerte nuove arrivano anche con l'app chiusa, senza consumare batteria\n• Una notifica per ogni offerta nuova (prima massimo 3 per volta); le scegli tu con le categorie\n• Le offerte senza sconto indicato non vengono più scartate\n• La stessa offerta non arriva mai due volte, nemmeno da canali diversi",
   "forceUpdate": false
 }
