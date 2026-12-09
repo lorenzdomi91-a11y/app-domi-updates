@@ -1,6 +1,6 @@
 {
-  "versionCode": 14,
-  "versionName": "2.5",
+  "versionCode": 15,
+  "versionName": "2.6",
   "apkUrl": "https://raw.githubusercontent.com/lorenzdomi91-a11y/app-domi-updates/duello-apk/Duello.apk",
-  "releaseNotes": "• Animazioni quando si mangia un pezzo, diverse per ogni pezzo (Scacchi e Dama)\n• Il re cade nello scacco matto\n• Tocca la scacchiera per saltare un'animazione; interruttore Effetti sì/no"
+  "releaseNotes": "• Primo piano quando si mangia un pezzo: la telecamera si avvicina e poi torna indietro\n• Pezzi 3D e scacchiera più nitidi\n• Animazioni di cattura diverse per ogni pezzo (Scacchi e Dama)"
 }
