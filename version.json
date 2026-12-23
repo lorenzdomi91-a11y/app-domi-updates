@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "2.1.9",
+  "versionCode": 15,
+  "versionName": "2.2.0",
   "apkUrl": "https://raw.githubusercontent.com/lorenzdomi91-a11y/app-domi-updates/apk/VENATOR.apk",
-  "releaseNotes": "• Nuovo interruttore \"Altre offerte\" nelle notifiche: ora si possono spegnere anche le offerte senza categoria\n• Con le notifiche spente non arriva più nulla (nemmeno le notifiche push e gli avvisi di prezzo)",
+  "releaseNotes": "• Categorie rifatte: quasi tutte le offerte hanno ora quella giusta\n• Nuova categoria \"Giochi & Bambini\", con il suo interruttore nelle notifiche\n• Le offerte restano per 72 ore: se non apri l'app per un giorno non ne perdi\n• Canale Offerte Ogni Ora letto per intero",
   "forceUpdate": false
 }
