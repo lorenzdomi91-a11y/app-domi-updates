@@ -13,6 +13,12 @@ object VenatorEndpoints {
     /** Offerte raccolte dallo scraper su GitHub Actions (branch "data", sovrascritto a ogni giro). */
     const val FEED_URL = "$BASE/data/offerte.json"
 
+    /**
+     * Tutte le offerte delle ultime 72 ore (file più grande): serve solo quando il telefono è rimasto
+     * indietro, cioè al primo avvio o dopo molte ore senza aggiornarsi.
+     */
+    const val FULL_FEED_URL = "$BASE/data/offerte-72h.json"
+
     /** Impostazioni modificabili senza aggiornare l'app (PIN, annunci, tag affiliato...). */
     const val CONFIG_URL = "$BASE/main/config.json"
 
@@ -50,6 +56,18 @@ class OfferFeedDto {
     var generatedAt: Long? = null
     var channels: List<String>? = null
     var offers: List<FeedOfferDto>? = null
+}
+
+/** Quando il feed breve non basta e va scaricato quello completo. */
+object FeedGap {
+    /**
+     * @param newestStored data dell'offerta più recente già salvata (null = nessuna)
+     * @return true se tra le offerte salvate e il feed breve può esserci un buco
+     */
+    fun needsFullFeed(newestStored: Long?, recentFeed: OfferFeed): Boolean {
+        val oldestInFeed = recentFeed.offers.minOfOrNull { it.timestamp } ?: return false
+        return newestStored == null || newestStored < oldestInFeed
+    }
 }
 
 object OfferFeedCodec {

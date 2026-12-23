@@ -2,6 +2,7 @@ package com.example.offerteamazon.data.remote
 
 import com.example.offerteamazon.util.VLog as Log
 import com.example.offerteamazon.model.Categories
+import com.example.offerteamazon.model.Categorizer
 import com.example.offerteamazon.model.Offer
 import com.example.offerteamazon.util.PriceParser
 import kotlinx.coroutines.CancellationException
@@ -23,7 +24,6 @@ class TelegramDataSource {
 
     // Short link (amzn.to / amzn.eu / amzlink.to) -> URL Amazon completo, per non risolverlo a ogni refresh.
     private val urlCache = ConcurrentHashMap<String, String>()
-    private val wordRegexCache = ConcurrentHashMap<String, Regex>()
 
     private val userAgents = listOf(
         "Mozilla/5.0 (Linux; Android 14; HONOR PTP-N49) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.6533.103 Mobile Safari/537.36",
@@ -162,7 +162,7 @@ class TelegramDataSource {
                 !Regex("""(?<![\d.,])$p\s*%\s*(?:acquistando|su \d+|per \d+|con \d+|cashback)""", RegexOption.IGNORE_CASE).containsMatchIn(fullText)
         })
 
-        val category = extractAdvancedCategory(title, fullText)
+        val category = Categorizer.categorize(title, fullText)
         val score = calculateDealScore(priceData.percentage, category, fullText)
         val insight = generateAiInsight(priceData.percentage, category, fullText, score)
         val couponCode = extractCoupon(fullText)
@@ -229,134 +229,6 @@ class TelegramDataSource {
             .trim()
     }
 
-    private fun extractAdvancedCategory(title: String, text: String): String {
-        val titleLower = title.lowercase().trim()
-        val textLower = text.lowercase().trim()
-
-        // 0. "Errore di prezzo" e "usato/warehouse" sono scritti nel corpo del post, quasi mai
-        // nel titolo: vanno cercati nell'intero testo prima della categoria del prodotto.
-        val bodyCategory = matchCategoryFromText(textLower.substringBefore("t.me/"))
-        if (bodyCategory == Categories.PRICE_ERROR || bodyCategory == Categories.USED) {
-            return bodyCategory
-        }
-
-        // 1. Priorità Assoluta: Analisi del TITOLO del Prodotto
-        val titleCategory = matchCategoryFromText(titleLower)
-        if (titleCategory != Categories.GENERIC) {
-            return titleCategory
-        }
-
-        // 2. Seconda Priorità: Analisi della Descrizione (Senza la firma ed i link del canale)
-        val cleanBodyText = textLower.substringBefore("t.me/").substringBefore("seguici").trim()
-        return matchCategoryFromText(cleanBodyText)
-    }
-
-    /** Parola intera (evita che "moto" scatti su "Motorola" o "auto" su "automatico"). */
-    private fun String.hasWord(word: String): Boolean {
-        val regex = wordRegexCache.getOrPut(word) {
-            Regex("(?<![\\p{L}\\d])" + Regex.escape(word) + "(?![\\p{L}\\d])")
-        }
-        return regex.containsMatchIn(this)
-    }
-
-    private fun String.hasAny(vararg parts: String) = parts.any { contains(it) }
-    private fun String.hasAnyWord(vararg words: String) = words.any { hasWord(it) }
-
-    private fun matchCategoryFromText(t: String): String {
-        return when {
-            // 1. Errori di Prezzo / Bug
-            t.hasAny("errore prezzo", "errore di prezzo", "errori di prezzo", "prezzo errato", "prezzo sbagliato",
-                "bug prezzo", "prezzo bug", "price error") -> Categories.PRICE_ERROR
-
-            // 2. Usato / Warehouse / Refurbished
-            t.hasAny("warehouse", "seconda mano", "usato garantito", "ricondizionat") -> Categories.USED
-
-            // 3. Audio, Cuffie & Cassa
-            t.hasAny("cuffie", "auricolari", "airpods", "soundbar", "cassa bluetooth", "speaker", "headset",
-                "subwoofer", "earbuds", "galaxy buds", "amplificatore") ||
-                t.hasAnyWord("jbl", "marshall", "bose") -> Categories.AUDIO
-
-            // 4. Smartwatch & Wearable
-            t.hasAny("smartwatch", "apple watch", "galaxy watch", "smart band", "amazfit", "fitbit", "garmin") ||
-                t.hasWord("band") -> Categories.SMARTWATCH
-
-            // 5. TV & Home Cinema
-            // un monitor OLED è un monitor, non una TV
-            !(t.hasWord("monitor") && !t.hasAny("smart tv", "televisore")) &&
-                (t.hasAny("smart tv", "oled", "qled", "proiettore", "fire tv", "chromecast", "televisore") ||
-                t.hasWord("tv")) -> Categories.TV
-
-            // 6. Smartphone & Tablet
-            t.hasAny("smartphone", "iphone", "galaxy s", "galaxy a", "galaxy z", "xiaomi redmi", "redmi note",
-                "realme", "google pixel", "cellulare", "tablet", "ipad", "tab s", "caricatore", "powerbank",
-                "power bank", "cover iphone", "vetro temperato", "motorola") ||
-                t.hasAnyWord("oppo", "honor", "pixel") -> Categories.SMARTPHONE
-
-            // 7. Computer & Notebook
-            t.hasAny("laptop", "notebook", "macbook", "monitor pc", "monitor 4k", "monitor gaming", "scheda madre",
-                "scheda video", "intel core", "ryzen", "tastiera mecc", "mouse pc", "ssd", "hard disk",
-                "stampante", "cartucce", "toner", "webcam", "microfono", "router", "case pc", "case atx",
-                "case microatx", "case mesh", "mouse gaming", "mouse wireless", "tastiera", "hub usb", "docking",
-                "alimentatore", "alimentazione atx", "ventole",
-                "dissipatore", "thermalright", "case pc gaming", "processore", "nasync", "multipack", "modem", "mini pc", "pc fisso", "memoria ram", "chiavetta usb") ||
-                t.hasAnyWord("rtx", "gtx", "monitor", "mouse", "nas", "ddr4", "ddr5", "nvme", "atx") -> Categories.PC
-
-            // 8. Gaming & Console
-            t.hasAny("playstation", "ps5", "ps4", "xbox", "nintendo", "funko", "giochi da tavolo", "joystick",
-                "dualsense", "controller xbox", "sedia gaming") ||
-                t.hasAnyWord("switch", "lego") -> Categories.GAMING
-
-            // 9a. Alimentari & Animali (prima di Casa: "capsule caffè" è spesa, la macchina è casa)
-            !t.hasAny("macchina", "macchinetta", "tritacaffè", "macinacaffè", "integrator", "magnesio",
-                "vitamin", "compresse", "spazzolino") && (
-                t.hasAny("cibo per", "crocchette", "lettiera", "per gatti", "per cani", "snack", "barrette",
-                    "biscotti", "cioccolat", "capsule", "cialde", "caffè in grani", "caffè macinato", "tonno",
-                    "pasta ", "olio extra", "whisky", "vino ", "birra", "liquore", "amaro ", "lattine",
-                    "bottiglie", "acqua minerale", "tisana", "chewing gum", "caramelle", "cereali", "merendine",
-                    "nutella", "patatine", "chips", "energy drink", "red bull", "monster energy", "high protein",
-                    "fagioli", "legumi", "infuso", "rooibos", "plasmon", "latte in polvere", "biscotto", "puppy",
-                    "cuccioli", "umido per", "per cane", "per gatto") ||
-                    t.hasAnyWord("gin", "rum", "gatto", "gatti", "cane", "cani")
-                ) -> Categories.FOOD
-
-            // 9. Elettrodomestici & Casa
-            t.hasAny("aspirapolvere", "friggitrice", "air fryer", "dreame", "roborock", "dyson", "cucina",
-                "caffè", "caffe", "delonghi", "de'longhi", "nespresso", "detersivo", "fairy", "pampers",
-                "spazzolone", "pentola", "padella", "materasso", "cuscino", "lampada", "striscia led",
-                "scopa elettrica", "forno", "microonde", "lavatrice", "lavastoviglie", "ammorbidente",
-                "sottovuoto", "girafrittata", "tegame", "bicchieri", "piatti", "asciugamani", "lenzuola",
-                "levapelucchi", "sedile wc", "bowl", "contenitor", "carrello", "telecamera", "telecamere",
-                "videocamera sorveglianza", "videocitofono", "ciotola", "stendibiancheria", "ferro da stiro",
-                "bistecchiera", "casseruola", "albero di natale", "piastra per panini") ||
-                t.hasWord("finish") -> Categories.HOME
-
-            // 10. Beauty & Salute
-            t.hasAny("spazzolino", "oral-b", "rasoio", "braun", "oneblade", "piastra capelli", "asciugacapelli",
-                "profumo", "crema viso", "shampoo", "bagnoschiuma", "epilatore", "regolabarba", "integratori",
-                "misuratore pressione", "saturimetro", "deodorante", "magnesio", "vitamina",
-                "integratore", "proteine", "dentifricio", "collutorio", "crema solare", "spazzola per capelli",
-                "spazzola ad aria", "capelli", "contorno occhi", "siero", "gummies", "multivitamin", "skincare",
-                "make up", "mascara", "rossetto", "smalto") ||
-                t.hasWord("phon") -> Categories.BEAUTY
-
-            // 11. Auto, Bricolage & Fai da Te
-            t.hasAny("trapano", "avvitatore", "chiave inglese", "bosch", "dewalt", "makita", "dashcam",
-                "compressore", "fai da te", "giardinaggio", "tagliaerba", "tergicristallo", "autoradio",
-                "per auto", "per moto") ||
-                t.hasAnyWord("auto", "moto") -> Categories.DIY
-
-            // 12. Abbigliamento & Scarpe
-            t.hasAny("scarpe", "sneakers", "nike", "adidas", "geox", "stivali", "ciabatte", "maglietta",
-                "t-shirt", "pantaloni", "giacca", "felpa", "zaino", "trolley", "valigia", "orologio da polso",
-                "jeans", "intimo", "sneaker", "sandali", "maglione", "in pile", "camicia", "giubbotto",
-                "piumino", "calzini", "cintura", "portafoglio", "borsa", "anello", "collana", "bracciale",
-                "orecchini", "occhiali da sole", "skechers", "columbia", "swarovski", "the north face") ||
-                t.hasWord("puma") -> Categories.FASHION
-
-            else -> Categories.GENERIC
-        }
-    }
-
     private fun calculateDealScore(percentage: Int?, category: String, text: String): Int {
         var score = 35 // Base score slightly higher
         
@@ -386,25 +258,14 @@ class TelegramDataSource {
         return SHORT_AMAZON_HOSTS.any { low.contains(it) }
     }
 
-    /** Segue i redirect di un short link fino all'URL Amazon con l'ASIN (max 4 salti). */
+    /** Segue i redirect di un short link fino all'URL Amazon con l'ASIN (max 6 salti). */
     private fun followRedirects(url: String): String {
         if (extractAsin(url) != null) return url
         var currentUrl = url
         try {
-            repeat(4) {
-                val conn = URL(currentUrl).openConnection() as HttpURLConnection
-                conn.instanceFollowRedirects = false
-                conn.connectTimeout = 5000
-                conn.readTimeout = 5000
-                conn.requestMethod = "HEAD"
-                // browser da computer: con quello da telefono amzlink.to risponde "intent://" (apri l'app Amazon)
-                conn.setRequestProperty("User-Agent", userAgents[1])
-                val location = try {
-                    conn.connect()
-                    conn.getHeaderField("Location")
-                } finally {
-                    conn.disconnect()
-                }
+            repeat(6) {
+                // link.amazon rifiuta le richieste HEAD (404): si riprova con GET.
+                val location = redirectOf(currentUrl, "HEAD") ?: redirectOf(currentUrl, "GET")
                 if (location.isNullOrEmpty()) return currentUrl
                 currentUrl = intentToHttps(location) ?: URL(URL(currentUrl), location).toString()
                 if (extractAsin(currentUrl) != null) return currentUrl
@@ -413,6 +274,23 @@ class TelegramDataSource {
             Log.w("VENATOR", "Short link not resolved ($url): ${e.message}")
         }
         return currentUrl
+    }
+
+    /** Indirizzo a cui rimanda [url], senza scaricare la pagina; null se non rimanda da nessuna parte. */
+    private fun redirectOf(url: String, method: String): String? {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        return try {
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            conn.requestMethod = method
+            // browser da computer: con quello da telefono amzlink.to risponde "intent://" (apri l'app Amazon)
+            conn.setRequestProperty("User-Agent", userAgents[1])
+            conn.connect()
+            conn.getHeaderField("Location")?.takeIf { it.isNotEmpty() }
+        } finally {
+            conn.disconnect()
+        }
     }
 
     /** "intent://www.amazon.it/dp/B0…#Intent;scheme=https;…;end" -> "https://www.amazon.it/dp/B0…" */
@@ -705,8 +583,8 @@ class TelegramDataSource {
     private data class PriceResult(val discounted: String, val original: String? = null, val percentage: Int? = null)
 
     private companion object {
-        /** Link corti che portano ad Amazon (amzlink.to: rete VereOfferte). */
-        val SHORT_AMAZON_HOSTS = listOf("amzn.to/", "amzn.eu/", "amzn.asia/", "amzlink.to/")
+        /** Link corti che portano ad Amazon (amzlink.to: rete VereOfferte; link.amazon: Offerte Ogni Ora). */
+        val SHORT_AMAZON_HOSTS = listOf("amzn.to/", "amzn.eu/", "amzn.asia/", "amzlink.to/", "link.amazon/")
 
         // Le parole chiave devono stare subito prima del prezzo (al massimo pochi caratteri in mezzo).
         // Parola intera senza \b: \b non tratta bene le lettere accentate ("anziché").

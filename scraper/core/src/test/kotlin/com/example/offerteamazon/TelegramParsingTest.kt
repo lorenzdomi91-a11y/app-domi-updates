@@ -1,9 +1,11 @@
 package com.example.offerteamazon
 
 import com.example.offerteamazon.data.remote.TelegramDataSource
+import com.example.offerteamazon.feed.FeedGap
 import com.example.offerteamazon.feed.OfferFeed
 import com.example.offerteamazon.feed.OfferFeedCodec
 import com.example.offerteamazon.model.Categories
+import com.example.offerteamazon.model.Categorizer
 import com.example.offerteamazon.model.Offer
 import com.example.offerteamazon.model.OfferDedup
 import org.jsoup.Jsoup
@@ -124,6 +126,47 @@ class TelegramParsingTest {
         assertEquals(Categories.BEAUTY, cat("Tangle Teezer - Spazzola per Capelli"))
         assertEquals(Categories.BEAUTY, cat("Magnesio e Potassio 60 capsule integratore"))
         assertEquals(Categories.HOME, cat("De'Longhi macchina caffè con capsule"))
+    }
+
+    @Test
+    fun productNameWinsOverAccessoryWords() {
+        fun cat(title: String) = Categorizer.categorize(title, title)
+        assertEquals(Categories.BEAUTY, cat("Gillette Lamette Mach 3, 20 Cartucce per Rasoio Barba Uomo"))
+        assertEquals(Categories.PC, cat("TP-Link RE190 Ripetitore Wi-Fi AC750Mbps, Dual-Band"))
+        assertEquals(Categories.HOME, cat("Dash Pods Detersivo Lavatrice In Capsule, 150 Lavaggi"))
+        assertEquals(Categories.HOME, cat("Fairy Platinum Pastiglie Lavastoviglie Tutto in Uno, 170 Caps"))
+        assertEquals(Categories.FASHION, cat("Zaino bagaglio a mano con scomparto imbottito per laptop"))
+        assertEquals(Categories.PC, cat("GIGABYTE GO27Q32 Monitor Gaming OLED 27 2K QHD"))
+        assertEquals(Categories.PC, cat("MSI GeForce RTX 5070 Ti 16G Gaming Trio OC Scheda Grafica"))
+        assertEquals(Categories.KIDS, cat("LEGO Technic BMW M4 GT3 EVO Auto da corsa 42226"))
+        assertEquals(Categories.KIDS, cat("Huggies Little Movers Pannolini 102 Pezzi"))
+        assertEquals(Categories.HOME, cat("FILINK Deumidificatore 16 L al giorno"))
+        assertEquals(Categories.GENERIC, cat("Death Magnetic"))
+        assertEquals(Categories.KIDS, Categories.canonical(Categories.KIDS))
+    }
+
+    @Test
+    fun linkAmazonIsAnAmazonLink() {
+        // Offerte Ogni Ora: senza rete il link non si risolve, ma il post non va scartato
+        val o = parse("""Lampada da tavolo LED<br>a 12,99€<br><a href="https://link.amazon/B0j4BtyMt">link</a>""")
+        assertEquals("12,99 €", o.discountedPrice)
+        val copy = o.copy(id = "altro_post", timestamp = o.timestamp + 1)
+        assertEquals(1, OfferDedup.deduplicate(listOf(o, copy)).size)
+        // stessa offerta da un altro canale, con il prodotto riconosciuto: resta quella
+        val known = o.copy(id = "B0C9999997", amazonUrl = "https://www.amazon.it/dp/B0C9999997")
+        assertEquals(listOf(known), OfferDedup.deduplicate(listOf(o, known)))
+        // stesso titolo ma prezzo diverso: sono due offerte
+        assertEquals(2, OfferDedup.deduplicate(listOf(o, known.copy(discountedPrice = "15,99 €"))).size)
+    }
+
+    @Test
+    fun fullFeedOnlyWhenThePhoneIsBehind() {
+        val o = parse("""Lampada<br>a 9,99€<br><a href="https://www.amazon.it/dp/B0C9999998">link</a>""")
+        val feed = OfferFeed(5_000, listOf("a"), listOf(o.copy(timestamp = 1_000), o.copy(id = "x", timestamp = 4_000)))
+        assertEquals(true, FeedGap.needsFullFeed(null, feed))
+        assertEquals(true, FeedGap.needsFullFeed(500, feed))
+        assertEquals(false, FeedGap.needsFullFeed(2_000, feed))
+        assertEquals(false, FeedGap.needsFullFeed(null, feed.copy(offers = emptyList())))
     }
 
     @Test

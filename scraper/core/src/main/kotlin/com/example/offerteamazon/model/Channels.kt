@@ -47,15 +47,26 @@ object OfferDedup {
         if (asin != null) return "ASIN_$asin"
         // Link corto non risolto (amzn.to/...): lo stesso link in due post è lo stesso prodotto.
         val url = offer.amazonUrl.lowercase()
-        if (listOf("amzn.to/", "amzn.eu/", "amzn.asia/", "amzlink.to/").any { url.contains(it) }) return "URL_" + url.substringBefore('?').trimEnd('/')
+        if (listOf("amzn.to/", "amzn.eu/", "amzn.asia/", "amzlink.to/", "link.amazon/").any { url.contains(it) }) return "URL_" + url.substringBefore('?').trimEnd('/')
         return "ID_${offer.id}"
     }
 
     /** A parità di prodotto vince il post più recente (un prezzo vecchio può essere scaduto). */
-    fun deduplicate(offers: List<Offer>): List<Offer> =
+    fun deduplicate(offers: List<Offer>): List<Offer> = dropUnresolvedCopies(
         offers.groupBy { key(it) }.map { (_, group) ->
             group.maxWithOrNull(
                 compareBy<Offer> { it.timestamp }.thenBy { -com.example.offerteamazon.util.PriceParser.sortValue(it.discountedPrice) }
             ) ?: group.first()
         }
+    )
+
+    /**
+     * Un link corto che non si è riusciti a seguire non dice che prodotto è: se un altro canale ha
+     * la stessa offerta (stesso titolo e prezzo) con il prodotto riconosciuto, resta solo quella.
+     */
+    private fun dropUnresolvedCopies(offers: List<Offer>): List<Offer> {
+        fun signature(o: Offer) = o.title.lowercase().filter { it.isLetterOrDigit() } + "|" + o.discountedPrice
+        val known = offers.filter { asinOf(it.amazonUrl) != null }.mapTo(HashSet()) { signature(it) }
+        return offers.filter { asinOf(it.amazonUrl) != null || signature(it) !in known }
+    }
 }

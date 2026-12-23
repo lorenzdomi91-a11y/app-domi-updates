@@ -15,6 +15,7 @@ object Categories {
     const val SMARTPHONE = "SMARTPHONE & TABLET"
     const val PC = "PC & NOTEBOOK"
     const val GAMING = "GAMING & CONSOLE"
+    const val KIDS = "GIOCHI & BAMBINI"
     const val HOME = "ELETTRODOMESTICI & CASA"
     const val BEAUTY = "BEAUTY & SALUTE"
     const val DIY = "AUTO & FAI DA TE"
@@ -34,6 +35,7 @@ object Categories {
             c.contains("SMARTPHONE") || c.contains("TABLET") -> SMARTPHONE
             c.contains("SMARTWATCH") || c.contains("WEARABLE") -> SMARTWATCH
             c.contains("NOTEBOOK") || c == "PC" || c.contains("HARDWARE") || c.contains("INFORMATICA") -> PC
+            c.contains("GIOCHI") || c.contains("BAMBINI") -> KIDS
             c.contains("GAMING") || c.contains("CONSOLE") -> GAMING
             c.contains("ELETTRODOMESTICI") || c.contains("CASA") -> HOME
             c.contains("ABBIGLIAMENTO") || c.contains("MODA") || c.contains("SCARPE") -> FASHION

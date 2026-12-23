@@ -38,11 +38,12 @@ jobs:
         run: |
           mkdir -p out
           git fetch --depth 1 origin data 2>/dev/null && git show origin/data:offerte.json > out/offerte.json || echo "Nessun feed precedente"
+          git show origin/data:offerte-72h.json > out/offerte-72h.json 2>/dev/null || rm -f out/offerte-72h.json
           # copia per capire, a fine giro, quali offerte sono nuove (notifiche push)
           cp out/offerte.json feed-precedente.json 2>/dev/null || true
 
       - name: Leggi i canali
-        run: scraper/scraper/build/install/scraper/bin/scraper out/offerte.json channels.txt
+        run: scraper/scraper/build/install/scraper/bin/scraper out/offerte.json channels.txt out/offerte-72h.json
 
       - name: Pubblica offerte.json nel branch data
         run: |
@@ -51,7 +52,7 @@ jobs:
           git init -q -b data
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          git add offerte.json
+          git add offerte.json offerte-72h.json
           git commit -qm "Offerte $(date -u +%Y-%m-%dT%H:%MZ)"
           # GitHub a volte rifiuta il push per un suo errore temporaneo (anche per un minuto o più):
           # si ritenta fino a 6 volte, per circa 3 minuti in tutto.
